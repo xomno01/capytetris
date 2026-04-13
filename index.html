@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Capybara Tetris</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background-color: #f4eade; /* Màu kem sữa */
+            color: #5c4033;
+            touch-action: none;
+            overflow: hidden;
+        }
+
+        #game-container {
+            max-width: 800px;
+            margin: 0 auto;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .board-wrapper {
+            position: relative;
+            background-color: #fffaf0;
+            border: 4px solid #8b5a2b;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(139, 90, 43, 0.2);
+            overflow: hidden;
+        }
+
+        /* Lớp nền chứa bé Capybara mờ ảo */
+        .board-bg {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 0;
+            background-color: #fffaf0;
+        }
+
+        canvas {
+            position: relative;
+            display: block;
+            z-index: 2; /* Nằm trên lớp background */
+        }
+
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 250, 240, 0.85);
+            backdrop-filter: blur(3px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .btn-capy {
+            background-color: #8b5a2b;
+            color: white;
+            border: none;
+            padding: 12px 28px;
+            border-radius: 25px;
+            font-size: 1.2rem;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #5c4033;
+            transition: all 0.1s;
+        }
+
+        .btn-capy:active {
+            transform: translateY(5px);
+            box-shadow: 0 0 0 #5c4033;
+        }
+
+        .control-btn {
+            background-color: #e6ccb2;
+            border: 2px solid #8b5a2b;
+            color: #5c4033;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            font-size: 1.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+            box-shadow: 0 4px 0 #8b5a2b;
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .control-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #8b5a2b;
+        }
+
+        /* Hiệu ứng rung nhẹ khi ăn điểm */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        .shake-animation {
+            animation: shake 0.3s;
+        }
+        
+        @keyframes steam {
+            0% { transform: translateY(0) scale(1); opacity: 0.8; }
+            50% { transform: translateY(-10px) scale(1.2); opacity: 0.4; }
+            100% { transform: translateY(-20px) scale(1); opacity: 0; }
+        }
+        .steam-path {
+            animation: steam 3s infinite ease-in-out;
+        }
+        .steam-path:nth-child(2) {
+            animation-delay: 1.5s;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container" class="p-2 sm:p-4">
+    
+    <!-- Tiêu đề & SVG Capybara -->
+    <div class="flex items-center justify-between w-full max-w-md mb-2 sm:mb-4 px-2">
+        <div class="flex flex-col">
+            <div class="flex items-center gap-2">
+                <h1 class="text-2xl sm:text-3xl font-black text-[#8b5a2b] drop-shadow-sm">Capy Tetris</h1>
+                <button id="sound-btn" class="bg-[#e6ccb2] text-[#8b5a2b] p-1.5 rounded-full border-2 border-[#8b5a2b] shadow-sm hover:bg-[#d5bda5] transition-colors" title="Bật/Tắt Âm thanh">
+                    <!-- Icon Loa Bật -->
+                    <svg id="sound-icon-on" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                    <!-- Icon Loa Tắt -->
+                    <svg id="sound-icon-off" class="hidden" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="2" x2="22" y2="22"></line><path d="M18.8 18.8A10 10 0 0 1 2 12c0-2.38.83-4.57 2.2-6.3"></path><path d="M5.5 5.5A10 10 0 0 1 22 12c0 2.38-.83 4.57-2.2 6.3"></path><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon></svg>
+                </button>
+            </div>
+            <div class="bg-[#e6ccb2] px-3 py-1 rounded-full text-sm font-bold inline-block mt-1 w-max shadow-sm border border-[#8b5a2b]">
+                Điểm: <span id="score" class="text-white drop-shadow-md">0</span>
+            </div>
+            <div class="bg-[#e6ccb2] px-3 py-1 rounded-full text-sm font-bold inline-block mt-1 w-max shadow-sm border border-[#8b5a2b]">
+                Cấp độ: <span id="level" class="text-white drop-shadow-md">1</span>
+            </div>
+        </div>
+        
+        <svg width="90" height="90" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <path class="steam-path" d="M30,30 Q35,20 30,10" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+            <path class="steam-path" d="M70,25 Q65,15 70,5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+            <rect x="10" y="50" width="80" height="45" rx="5" fill="#a0522d"/>
+            <rect x="8" y="55" width="84" height="5" fill="#8b4513"/>
+            <rect x="8" y="80" width="84" height="5" fill="#8b4513"/>
+            <path d="M25,55 Q25,35 50,35 Q75,35 75,55 Z" fill="#8b5a2b"/>
+            <rect x="65" y="42" width="18" height="13" rx="5" fill="#8b5a2b"/>
+            <circle cx="35" cy="40" r="4" fill="#6b4423"/>
+            <circle cx="68" cy="38" r="3" fill="#6b4423"/>
+            <line x1="72" y1="46" x2="76" y2="46" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="80" cy="48" r="1.5" fill="#1a1a1a"/>
+            <circle cx="50" cy="30" r="6" fill="#ffcc00"/>
+            <path d="M50,24 Q53,20 55,24" fill="none" stroke="#4caf50" stroke-width="2" stroke-linecap="round"/>
+            <path d="M10,60 Q25,55 50,60 Q75,65 90,60 L90,95 L10,95 Z" fill="#4fc3f7" opacity="0.8"/>
+            <path d="M10,60 Q25,65 50,60 Q75,55 90,60" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.5"/>
+        </svg>
+    </div>
+
+    <div class="flex gap-4">
+        <!-- Khu vực bàn chơi -->
+        <div id="board-container" class="board-wrapper">
+            <!-- Hình nền Capybara mờ -->
+            <div class="board-bg">
+                <svg viewBox="0 0 200 400" xmlns="http://www.w3.org/2000/svg" class="w-full h-full opacity-30" style="filter: blur(2px);">
+                    <!-- Thân -->
+                    <rect x="30" y="120" width="140" height="200" rx="70" fill="#c49771"/>
+                    <!-- Tai -->
+                    <circle cx="45" cy="150" r="18" fill="#8b5a2b"/>
+                    <circle cx="155" cy="150" r="18" fill="#8b5a2b"/>
+                    <!-- Mắt -->
+                    <circle cx="70" cy="180" r="8" fill="#4a3b32"/>
+                    <circle cx="130" cy="180" r="8" fill="#4a3b32"/>
+                    <!-- Má hồng -->
+                    <circle cx="50" cy="200" r="12" fill="#ffb6c1" opacity="0.8"/>
+                    <circle cx="150" cy="200" r="12" fill="#ffb6c1" opacity="0.8"/>
+                    <!-- Mõm -->
+                    <ellipse cx="100" cy="220" rx="25" ry="20" fill="#e6ccb2"/>
+                    <path d="M90,215 Q100,230 110,215" fill="none" stroke="#4a3b32" stroke-width="3" stroke-linecap="round"/>
+                    <circle cx="100" cy="205" r="4" fill="#4a3b32"/>
+                    <!-- Quả cam -->
+                    <circle cx="100" cy="95" r="25" fill="#ffa500"/>
+                    <path d="M100,70 Q110,55 120,65" fill="none" stroke="#2e8b57" stroke-width="4" stroke-linecap="round"/>
+                </svg>
+            </div>
+
+            <!-- Khung vẽ game chính -->
+            <canvas id="tetris" width="240" height="480"></canvas>
+            
+            <div id="overlay">
+                <h2 id="overlay-title" class="text-3xl font-black mb-2 text-[#8b5a2b] drop-shadow-md text-center">Sẵn sàng<br>chưa nào?</h2>
+                <p id="overlay-desc" class="mb-8 text-center px-4 text-md font-bold text-[#6b4423]">Xếp hình nhàn nhã<br>cùng chuột lang nước!</p>
+                <button id="start-btn" class="btn-capy">CHƠI NGAY</button>
+            </div>
+        </div>
+        
+        <!-- Khối tiếp theo -->
+        <div class="hidden sm:flex flex-col items-center bg-[#fffaf0] border-4 border-[#8b5a2b] rounded-xl p-2 h-max shadow-md">
+            <p class="font-black mb-2 text-sm text-[#8b5a2b]">KẾ TIẾP</p>
+            <canvas id="next-piece" width="80" height="80" class="rounded-lg"></canvas>
+        </div>
+    </div>
+
+    <!-- Nút điều khiển -->
+    <div class="grid grid-cols-3 gap-4 mt-6 sm:hidden w-full max-w-[280px]">
+        <button class="control-btn" id="btn-left" aria-label="Trái">◀</button>
+        <button class="control-btn" id="btn-rotate" aria-label="Xoay">↻</button>
+        <button class="control-btn" id="btn-right" aria-label="Phải">▶</button>
+        <div class="col-start-2">
+            <button class="control-btn mx-auto" id="btn-down" aria-label="Rơi nhanh">▼</button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const canvas = document.getElementById('tetris');
+    const context = canvas.getContext('2d');
+    const nextCanvas = document.getElementById('next-piece');
+    const nextContext = nextCanvas.getContext('2d');
+    const boardContainer = document.getElementById('board-container');
+    
+    const BLOCK_SIZE = 24;
+    context.scale(BLOCK_SIZE, BLOCK_SIZE);
+    const NEXT_BLOCK_SIZE = 20;
+    nextContext.scale(NEXT_BLOCK_SIZE, NEXT_BLOCK_SIZE);
+
+    const colors = [
+        null,
+        '#7BD3EA', // I
+        '#A1EEBD', // J
+        '#F6F7C4', // L
+        '#FFB84C', // O
+        '#C1F2B0', // S
+        '#e0aaff', // T
+        '#8B5A2B'  // Z
+    ];
+
+    const pieces = 'IJLOSZT';
+    function createPiece(type) {
+        switch (type) {
+            case 'T': return [[0, 0, 0], [1, 1, 1], [0, 1, 0]];
+            case 'O': return [[2, 2], [2, 2]];
+            case 'L': return [[0, 3, 0], [0, 3, 0], [0, 3, 3]];
+            case 'J': return [[0, 4, 0], [0, 4, 0], [4, 4, 0]];
+            case 'I': return [[0, 5, 0, 0], [0, 5, 0, 0], [0, 5, 0, 0], [0, 5, 0, 0]];
+            case 'S': return [[0, 6, 6], [6, 6, 0], [0, 0, 0]];
+            case 'Z': return [[7, 7, 0], [0, 7, 7], [0, 0, 0]];
+        }
+    }
+
+    const board = createMatrix(10, 20);
+    const player = {
+        pos: {x: 0, y: 0},
+        matrix: null,
+        score: 0,
+        level: 1,
+        lines: 0
+    };
+    let nextPieceMatrix = null;
+
+    let dropCounter = 0;
+    let dropInterval = 1000;
+    let lastTime = 0;
+    let animationId = null;
+    let isGameOver = false;
+    let isPlaying = false;
+
+    // Hiệu ứng "Juicy"
+    let particles = [];
+    let popups = [];
+
+    const overlay = document.getElementById('overlay');
+    const startBtn = document.getElementById('start-btn');
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlayDesc = document.getElementById('overlay-desc');
+    const scoreElement = document.getElementById('score');
+    const levelElement = document.getElementById('level');
+
+    // --- HỆ THỐNG ÂM THANH (Bằng Web Audio API 8-bit cute) ---
+    const SoundBox = {
+        ctx: null,
+        muted: false,
+        init() {
+            if (!this.ctx) {
+                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if(this.ctx.state === 'suspended') this.ctx.resume();
+        },
+        toggle() {
+            this.muted = !this.muted;
+            document.getElementById('sound-icon-on').classList.toggle('hidden', this.muted);
+            document.getElementById('sound-icon-off').classList.toggle('hidden', !this.muted);
+            // Phát thử âm thanh nhẹ khi bật
+            if (!this.muted) {
+                this.init();
+                this.playTone(400, 'sine', 0.1, 0.05, 600);
+            }
+        },
+        playTone(freq, type, duration, vol=0.1, slideFreq=null) {
+            if (this.muted || !this.ctx) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            
+            osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+            if (slideFreq) {
+                osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+            }
+            
+            // Fade out mượt mà để tiếng không bị gắt (pop/click artifact)
+            gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+            
+            osc.start();
+            osc.stop(this.ctx.currentTime + duration);
+        },
+        move() { this.playTone(440, 'sine', 0.05, 0.05, 600); }, // pop
+        rotate() { this.playTone(600, 'sine', 0.05, 0.05, 800); }, // pop cao hơn
+        lock() { this.playTone(150, 'square', 0.1, 0.05, 100); }, // Thud chạm đáy
+        clear() { 
+            if(this.muted || !this.ctx) return;
+            // Giai điệu tinh tinh ngọt ngào
+            [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+                setTimeout(() => this.playTone(f, 'sine', 0.15, 0.08), i * 80);
+            });
+        },
+        tetris() {
+            if(this.muted || !this.ctx) return;
+            // Giai điệu khi ăn 4 dòng (Tetris)
+            [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50].forEach((f, i) => {
+                setTimeout(() => this.playTone(f, 'square', 0.2, 0.08), i * 100);
+            });
+        },
+        gameOver() {
+            if(this.muted || !this.ctx) return;
+            // Âm thanh tuột mood khi chết
+            [440, 415.30, 392.00, 349.23].forEach((f, i) => {
+                setTimeout(() => this.playTone(f, 'triangle', 0.4, 0.1, f/2), i * 250);
+            });
+        }
+    };
+
+    document.getElementById('sound-btn').addEventListener('click', () => SoundBox.toggle());
+
+    function createMatrix(w, h) {
+        const matrix = [];
+        while (h--) matrix.push(new Array(w).fill(0));
+        return matrix;
+    }
+
+    // Nâng cấp: Vẽ khối gạch cute có mặt Capy
+    function drawBlock(ctx, x, y, color, isGhost = false) {
+        if (isGhost) {
+            ctx.fillStyle = color;
+            ctx.globalAlpha = 0.25;
+            ctx.fillRect(x + 0.05, y + 0.05, 0.9, 0.9);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 0.05;
+            ctx.strokeRect(x + 0.05, y + 0.05, 0.9, 0.9);
+            ctx.globalAlpha = 1.0;
+            return;
+        }
+
+        ctx.fillStyle = color;
+        ctx.fillRect(x + 0.05, y + 0.05, 0.9, 0.9);
+        
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.fillRect(x + 0.05, y + 0.05, 0.9, 0.2);
+        ctx.fillRect(x + 0.05, y + 0.05, 0.2, 0.9);
+        
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+        ctx.fillRect(x + 0.05, y + 0.75, 0.9, 0.2);
+        ctx.fillRect(x + 0.75, y + 0.05, 0.2, 0.9);
+
+        // --- VẼ KHUÔN MẶT ---
+        // Hai mắt
+        ctx.fillStyle = '#4a3b32';
+        ctx.beginPath();
+        ctx.arc(x + 0.3, y + 0.4, 0.08, 0, Math.PI*2);
+        ctx.arc(x + 0.7, y + 0.4, 0.08, 0, Math.PI*2);
+        ctx.fill();
+
+        // Má hồng
+        ctx.fillStyle = 'rgba(255, 105, 180, 0.4)';
+        ctx.beginPath();
+        ctx.arc(x + 0.2, y + 0.45, 0.08, 0, Math.PI*2);
+        ctx.arc(x + 0.8, y + 0.45, 0.08, 0, Math.PI*2);
+        ctx.fill();
+
+        // Mõm
+        ctx.fillStyle = '#e6ccb2';
+        ctx.beginPath();
+        ctx.ellipse(x + 0.5, y + 0.65, 0.15, 0.1, 0, 0, Math.PI*2);
+        ctx.fill();
+
+        // Chóp mũi
+        ctx.fillStyle = '#4a3b32';
+        ctx.beginPath();
+        ctx.arc(x + 0.5, y + 0.62, 0.04, 0, Math.PI*2);
+        ctx.fill();
+    }
+
+    function drawMatrix(matrix, offset, ctx, isGhost = false) {
+        matrix.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value !== 0) {
+                    drawBlock(ctx, x + offset.x, y + offset.y, colors[value], isGhost);
+                }
+            });
+        });
+    }
+
+    // Hiệu ứng "Bóng mờ" hỗ trợ rơi
+    function drawGhost() {
+        if (!player.matrix) return;
+        const ghost = {
+            matrix: player.matrix,
+            pos: { x: player.pos.x, y: player.pos.y }
+        };
+        while (!collide(board, ghost)) {
+            ghost.pos.y++;
+        }
+        ghost.pos.y--; // Lui lại 1 bước
+        
+        if (ghost.pos.y > player.pos.y) {
+            drawMatrix(ghost.matrix, ghost.pos, context, true);
+        }
+    }
+
+    function draw() {
+        // ClearRect để hiện hình nền Capybara CSS ở dưới
+        context.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Lưới mờ
+        context.strokeStyle = 'rgba(139, 90, 43, 0.15)';
+        context.lineWidth = 0.05;
+        for(let i=0; i<=10; i++) { context.beginPath(); context.moveTo(i, 0); context.lineTo(i, 20); context.stroke(); }
+        for(let j=0; j<=20; j++) { context.beginPath(); context.moveTo(0, j); context.lineTo(10, j); context.stroke(); }
+
+        drawMatrix(board, {x: 0, y: 0}, context);
+        
+        if (player.matrix) {
+            drawGhost(); // Vẽ bóng trước
+            drawMatrix(player.matrix, player.pos, context); // Vẽ khối thật đè lên
+        }
+
+        // Vẽ bong bóng & chữ nổi
+        updateAndDrawParticles();
+        updateAndDrawPopups();
+
+        // Khối kế tiếp
+        nextContext.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+        if (nextPieceMatrix) {
+            const offset_x = (4 - nextPieceMatrix[0].length) / 2;
+            const offset_y = (4 - nextPieceMatrix.length) / 2;
+            drawMatrix(nextPieceMatrix, {x: offset_x, y: offset_y}, nextContext);
+        }
+    }
+
+    // --- HIỆU ỨNG HẠT BONG BÓNG ---
+    function createBubbles(cx, cy, color) {
+        for(let i=0; i<4; i++) {
+            particles.push({
+                x: cx + Math.random(),
+                y: cy + Math.random(),
+                vx: (Math.random() - 0.5) * 0.15,
+                vy: -Math.random() * 0.15 - 0.05,
+                life: 1,
+                color: color
+            });
+        }
+    }
+
+    function updateAndDrawParticles() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.03;
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+                continue;
+            }
+            context.globalAlpha = p.life;
+            context.fillStyle = p.color;
+            context.beginPath();
+            context.arc(p.x, p.y, 0.2, 0, Math.PI * 2);
+            context.fill();
+        }
+        context.globalAlpha = 1.0;
+    }
+
+    // --- HIỆU ỨNG CHỮ KHI ĂN ĐIỂM ---
+    function updateAndDrawPopups() {
+        context.save();
+        context.setTransform(1, 0, 0, 1, 0, 0); // Đưa về tọa độ gốc để vẽ Text không bị móp
+        for (let i = popups.length - 1; i >= 0; i--) {
+            let p = popups[i];
+            p.y -= 1; 
+            p.life -= 0.015;
+            if (p.life <= 0) {
+                popups.splice(i, 1);
+                continue;
+            }
+            context.globalAlpha = p.life;
+            context.font = "900 26px Quicksand";
+            context.fillStyle = "#FFB84C";
+            context.strokeStyle = "#8B5A2B";
+            context.lineWidth = 5;
+            context.textAlign = "center";
+            context.strokeText(p.text, canvas.width / 2, p.y);
+            context.fillText(p.text, canvas.width / 2, p.y);
+        }
+        context.restore();
+    }
+
+    function triggerScreenShake() {
+        boardContainer.classList.remove('shake-animation');
+        void boardContainer.offsetWidth; // Trigger reflow
+        boardContainer.classList.add('shake-animation');
+    }
+
+    // --- LOGIC TRÒ CHƠI ---
+    function merge(board, player) {
+        player.matrix.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value !== 0) {
+                    board[y + player.pos.y][x + player.pos.x] = value;
+                }
+            });
+        });
+    }
+
+    function collide(board, player) {
+        const m = player.matrix;
+        const o = player.pos;
+        for (let y = 0; y < m.length; ++y) {
+            for (let x = 0; x < m[y].length; ++x) {
+                if (m[y][x] !== 0 && (board[y + o.y] && board[y + o.y][x + o.x]) !== 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    function playerDrop() {
+        player.pos.y++;
+        if (collide(board, player)) {
+            player.pos.y--;
+            SoundBox.lock();
+            merge(board, player);
+            playerReset();
+            arenaSweep();
+            updateScore();
+        }
+        dropCounter = 0;
+    }
+
+    function playerMove(dir) {
+        player.pos.x += dir;
+        if (collide(board, player)) {
+            player.pos.x -= dir;
+        } else {
+            SoundBox.move();
+        }
+    }
+
+    function playerReset() {
+        if (!nextPieceMatrix) {
+            nextPieceMatrix = createPiece(pieces[pieces.length * Math.random() | 0]);
+        }
+        player.matrix = nextPieceMatrix;
+        nextPieceMatrix = createPiece(pieces[pieces.length * Math.random() | 0]);
+        
+        player.pos.y = 0;
+        player.pos.x = (board[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
+
+        if (collide(board, player)) {
+            gameOver();
+        }
+    }
+
+    function rotate(matrix, dir) {
+        for (let y = 0; y < matrix.length; ++y) {
+            for (let x = 0; x < y; ++x) {
+                [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+            }
+        }
+        if (dir > 0) {
+            matrix.forEach(row => row.reverse());
+        } else {
+            matrix.reverse();
+        }
+    }
+
+    function playerRotate(dir) {
+        const pos = player.pos.x;
+        let offset = 1;
+        rotate(player.matrix, dir);
+        while (collide(board, player)) {
+            player.pos.x += offset;
+            offset = -(offset + (offset > 0 ? 1 : -1));
+            if (offset > player.matrix[0].length) {
+                rotate(player.matrix, -dir); 
+                player.pos.x = pos;
+                return;
+            }
+        }
+        SoundBox.rotate();
+    }
+
+    function arenaSweep() {
+        let rowCount = 0;
+        let clearedYPositions = [];
+
+        outer: for (let y = board.length - 1; y >= 0; --y) {
+            for (let x = 0; x < board[y].length; ++x) {
+                if (board[y][x] === 0) continue outer;
+            }
+            
+            // Tạo bong bóng nổ ra từ hàng bị xóa
+            for(let x=0; x<10; x++) {
+                createBubbles(x, y, colors[board[y][x]]);
+            }
+            clearedYPositions.push(y);
+
+            const row = board.splice(y, 1)[0].fill(0);
+            board.unshift(row);
+            ++y; 
+            rowCount++;
+        }
+
+        if (rowCount > 0) {
+            const basePoints = rowCount === 1 ? 10 : rowCount === 2 ? 30 : rowCount === 3 ? 50 : 100;
+            player.score += basePoints * player.level;
+            player.lines += rowCount;
+            
+            if (player.lines >= player.level * 10) {
+                player.level++;
+                dropInterval = Math.max(100, 1000 - (player.level - 1) * 100);
+            }
+
+            // Phát âm thanh ăn điểm
+            if (rowCount === 4) {
+                SoundBox.tetris();
+            } else {
+                SoundBox.clear();
+            }
+
+            // Text khen ngợi & Rung màn hình
+            triggerScreenShake();
+            const compliments = ["", "Xinh!", "Giỏi nha!", "Đỉnh chóp!", "CAPY-TRIS!"];
+            popups.push({
+                text: compliments[rowCount] || "Siêu Phàm!",
+                y: (clearedYPositions[0] * BLOCK_SIZE) - 20, // Nổi lên từ vị trí ăn điểm
+                life: 1.5
+            });
+        }
+    }
+
+    function updateScore() {
+        scoreElement.innerText = player.score;
+        levelElement.innerText = player.level;
+    }
+
+    function update(time = 0) {
+        if (!isPlaying) return;
+
+        const deltaTime = time - lastTime;
+        lastTime = time;
+
+        dropCounter += deltaTime;
+        if (dropCounter > dropInterval) {
+            playerDrop();
+        }
+
+        draw();
+        animationId = requestAnimationFrame(update);
+    }
+
+    function gameOver() {
+        isPlaying = false;
+        SoundBox.gameOver();
+        cancelAnimationFrame(animationId);
+        overlay.style.display = 'flex';
+        overlayTitle.innerHTML = 'Úi<br>Đầy Mất Rồi!';
+        overlayDesc.innerHTML = `Chà, Capybara đã ghi được: <b style="font-size:1.2rem; color:#8b5a2b">${player.score}</b> điểm\nCấp độ: ${player.level}`;
+        startBtn.innerText = 'CHƠI LẠI NÀO';
+    }
+
+    function startGame() {
+        SoundBox.init(); // Bật Audio Context khi bắt đầu
+        board.forEach(row => row.fill(0));
+        player.score = 0;
+        player.level = 1;
+        player.lines = 0;
+        dropInterval = 1000;
+        particles = [];
+        popups = [];
+        updateScore();
+        
+        overlay.style.display = 'none';
+        isPlaying = true;
+        isGameOver = false;
+        
+        playerReset();
+        draw();
+        lastTime = performance.now();
+        update();
+    }
+
+    // --- SỰ KIỆN ĐIỀU KHIỂN ---
+    document.addEventListener('keydown', event => {
+        if (!isPlaying) return;
+        switch (event.keyCode) {
+            case 37: playerMove(-1); break;
+            case 39: playerMove(1); break;
+            case 40: playerDrop(); break;
+            case 38: playerRotate(1); break;
+        }
+    });
+
+    const addTouchAndClick = (elementId, action, intervalAction = null) => {
+        const btn = document.getElementById(elementId);
+        let intervalId;
+
+        const startAction = (e) => {
+            e.preventDefault();
+            if(!isPlaying) return;
+            action();
+            draw();
+            if (intervalAction) {
+                intervalId = setInterval(() => { action(); draw(); }, 100);
+            }
+        };
+
+        const stopAction = (e) => {
+            e.preventDefault();
+            clearInterval(intervalId);
+        };
+
+        btn.addEventListener('touchstart', startAction, {passive: false});
+        btn.addEventListener('touchend', stopAction, {passive: false});
+        btn.addEventListener('mousedown', startAction);
+        btn.addEventListener('mouseup', stopAction);
+        btn.addEventListener('mouseleave', stopAction);
+    };
+
+    addTouchAndClick('btn-left', () => playerMove(-1), true);
+    addTouchAndClick('btn-right', () => playerMove(1), true);
+    addTouchAndClick('btn-down', () => playerDrop(), true);
+    
+    const btnRotate = document.getElementById('btn-rotate');
+    const rotateAction = (e) => {
+        e.preventDefault();
+        if(isPlaying) { playerRotate(1); draw(); }
+    };
+    btnRotate.addEventListener('touchstart', rotateAction, {passive: false});
+    btnRotate.addEventListener('mousedown', rotateAction);
+
+    startBtn.addEventListener('click', startGame);
+
+    draw();
+
+</script>
+</body>
+</html>
